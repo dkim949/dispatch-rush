@@ -41,7 +41,7 @@ function view(s) {
 
 // ---------- policies: called once per minute before E.step() ----------
 const policies = {
-  // Never touch anything: 3 riders, buffer 0.
+  // Never touch anything: 2 riders, buffer 0.
   idle() {},
 
   // Riders: hire when orders ready in the next 2 minutes outnumber riders
@@ -80,7 +80,7 @@ function adaptivePick(s) {
 }
 
 function runGame(seed, policy, ups = ['skip', 'skip']) {
-  const s = E.newGame(seed);
+  const s = E.newGame(seed, 2);
   let unaffordable = 0;
   for (let g = 0; g < 2000 && s.phase !== 'finished'; g++) {
     if (s.phase === 'upgrade') {
@@ -151,7 +151,7 @@ if (opt('--oracle')) {
         else { let k = ups[c.wave] || 'skip'; if (k !== 'skip' && c.cash < E.upgrades[k].cost) k = 'skip'; E.buy(c, k); rec(c); }
       }
     };
-    rec(E.newGame(seed)); wins += best;
+    rec(E.newGame(seed, 2)); wins += best;
   }
   console.log('Hindsight ceiling ' + ups.join('>') + ': ' + wins + '/' + SEEDS.length + ' seeds winnable with static per-wave settings');
   process.exit(0);
