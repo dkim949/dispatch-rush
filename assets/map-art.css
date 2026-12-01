@@ -1,0 +1,9 @@
+/* Tone down the original town palette for this setting without tinting the focal landmarks. */
+#map{background:#202921}
+#map .pixel-tile{image-rendering:pixelated}
+#map .town-decals{filter:saturate(.62) brightness(.82)}
+#map .ground-tile{opacity:.52;filter:saturate(.45) brightness(.55)}
+#map .road-cost{font-size:12px;fill:#eee1b5;stroke:#343128;stroke-width:3px;paint-order:stroke}
+#map .town-label{font-size:13px;font-weight:800;fill:#fff6d7;stroke:#20251b;stroke-width:4px;paint-order:stroke}
+#map .rover-id{font-size:12px;font-weight:900;fill:#ffe59a;stroke:#22281c;stroke-width:3px;paint-order:stroke}
+#map svg{background:#283227}
