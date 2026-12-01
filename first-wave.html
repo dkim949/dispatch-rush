@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispatch Rush</title>
-<link rel="stylesheet" href="first-wave.css"><script defer src="sim.js"></script><script defer src="assets/town-tiles.js"></script><script defer src="assets/city-art.js"></script><script defer src="audio.js"></script><script defer src="first-wave.js"></script>
-<body><main id="app">
+<link rel="stylesheet" href="first-wave.css"><link rel="stylesheet" href="berlin.css"><script defer src="sim.js"></script><script defer src="assets/town-tiles.js"></script><script defer src="assets/city-art.js"></script><script defer src="audio.js"></script><script defer src="first-wave.js"></script>
+<body><main id="app" class="first-wave">
 <header class="top">
   <div class="wave-box"><div id="wave-dots" class="dots" aria-hidden="true"></div><b id="wave-title"></b></div>
   <div class="kpi" id="kpi-on"><i data-icon="check"></i><b id="on-rate">—</b><div class="meter"><span class="fill"></span><span class="tick"></span></div></div>
@@ -19,7 +19,7 @@
 <div id="map-key" class="map-key"></div>
 <div id="live-feedback" class="live-feedback" aria-live="polite"></div>
 <footer class="controls">
-  <div class="dial" id="dial-staff"><button id="staff-down" class="big" aria-label="Fewer riders">−</button><div class="dial-mid"><span id="staff-label"></span><i data-icon="rider"></i><b id="staff"></b><div id="crew" class="crew" aria-hidden="true"></div></div><button id="staff-up" class="big" aria-label="More riders">+</button></div>
+  <div class="dial" id="dial-staff"><button id="staff-down" class="big" aria-label="Fewer riders">−</button><div class="dial-mid"><span id="staff-label"></span><i data-icon="rider"></i><b id="staff"></b><div id="crew" class="crew" aria-hidden="true"></div></div><button id="staff-up" class="big" aria-label="Call one rider" aria-describedby="recruit-terms">+</button><small id="recruit-terms" role="status"></small></div>
   <div class="dial" id="dial-buffer"><button id="eta-down" class="big" aria-label="Shorter promises">−</button><div class="dial-mid"><span id="promise-label"></span><i data-icon="clock"></i><b id="buffer"></b><small id="buffer-cost"></small></div><button id="eta-up" class="big" aria-label="Longer promises">+</button></div>
   <div class="neck" id="neck" aria-label="Bottlenecks"></div>
   <div class="play-box"><button id="play" class="prime big"></button><button id="clock-step" class="step" aria-label="Step one minute">+1</button></div>

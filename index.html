@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispatch Rush</title>
-<link rel="stylesheet" href="rush.css"><link rel="stylesheet" href="ops-choice.css"><script defer src="sim.js"></script><script defer src="assets/model-town.js"></script><script defer src="audio.js"></script><script defer src="ops-choice.js"></script><script defer src="rush.js"></script>
+<link rel="stylesheet" href="rush.css"><link rel="stylesheet" href="berlin.css"><link rel="stylesheet" href="ops-choice.css"><script defer src="sim.js"></script><script defer src="assets/model-town.js"></script><script defer src="audio.js"></script><script defer src="ops-choice.js"></script><script defer src="rush.js"></script>
 <body><main id="app">
 <div id="hud" class="hud">
 <header class="top">
@@ -8,6 +8,7 @@
   <select id="language" aria-label="Language"><option value="en">EN</option><option value="ko">KO</option></select>
   <div class="cash"><i data-icon="coin"></i><b id="cash">30</b></div>
   <div id="clock-controls" class="clock-controls" role="group" aria-label="Game clock">
+    <span id="shift"></span>
     <button id="play" class="prime icon-btn" aria-label="Start shift"><i data-icon="play"></i></button>
     <div class="clock-speeds">
       <button id="speed-normal" class="speed" type="button" aria-pressed="true">1×</button>
@@ -33,7 +34,7 @@
   <details id="shift-settings">
     <summary id="settings-toggle">Shift settings</summary>
     <div class="controls">
-      <div class="dial" id="dial-staff"><button id="staff-down" class="big" aria-label="Fewer riders">−</button><div class="dial-mid"><span id="staff-label"></span><b id="staff"></b><small id="staff-joining"></small><small id="payroll"></small></div><button id="staff-up" class="big" aria-label="More riders">+</button></div>
+      <div class="dial" id="dial-staff"><button id="staff-down" class="big" aria-label="Fewer riders">−</button><div class="dial-mid"><span id="staff-label"></span><b id="staff"></b><small id="staff-joining"></small><small id="payroll"></small></div><button id="staff-up" aria-describedby="staff staff-joining payroll" class="big" aria-label="More riders">+</button></div>
       <div class="dial" id="dial-buffer"><button id="eta-down" class="big" aria-label="Shorter promises">−</button><div class="dial-mid"><span id="promise-label"></span><b id="buffer"></b><small id="buffer-cost"></small></div><button id="eta-up" class="big" aria-label="Longer promises">+</button></div>
       <p id="ticket" hidden></p>
       <div class="settings-tools">
@@ -42,7 +43,7 @@
       </div>
     </div>
   </details>
-  <div class="clock-readout"><span id="shift"></span><button id="clock-step" class="step" aria-label="Step one minute">+1 min</button></div>
+  <div class="clock-readout"><button id="clock-step" class="step" aria-label="Step one minute">+1 min</button></div>
 </footer>
 </main>
 <div id="upgrade" class="overlay" role="dialog" aria-modal="true" aria-labelledby="up-title" hidden><div class="panel">

@@ -68,7 +68,11 @@ test('re-enabling a rider who is mid-delivery does not delay that delivery', () 
     const r = s.riders.slice(1).find(r => r.job && r.openAt > s.minute);
     if (!r) continue;
     const due = r.openAt;
-    E.setStaff(s, 1); E.setStaff(s, 4);
+    const index = s.riders.indexOf(r);
+    E.setStaff(s, index);
+    assert.equal(E.recruitment(s).delay, due - s.minute);
+    assert(E.setStaff(s, index + 1));
+    assert.equal(r.benched, false);
     assert.equal(r.openAt, due);
     checked = true;
   }
@@ -79,13 +83,28 @@ test('re-enabling a rider who is mid-delivery does not delay that delivery', () 
   assert.equal(t.riders[2].openAt, 0);
 });
 
-test('riders still joining are not paid', () => {
-  const s = E.newGame(42);
-  E.setStaff(s, 5);
+test('one unpaid recruit at a time, even when requesting a full roster', () => {
+  const s = E.newGame(42, 2);
+  assert.deepEqual(E.recruitment(s), {pending: null, delay: 2, rate: .55});
+  assert(E.setStaff(s, 5));
+  assert.equal(s.staff, 3);
+  assert.equal(E.setStaff(s, 5), false);
+  assert.equal(E.recruitment(s).pending.openAt, 2);
+  assert.equal(E.paidRiders(s), 2);
+  E.step(s);
+  assert.equal(E.setStaff(s, 4), false);
+  E.step(s);
+  assert.equal(s.wages, 2.20);
   assert.equal(E.paidRiders(s), 3);
-  const cash = s.cash; E.step(s);
-  assert(s.cash <= cash - E.profiles[0].wage * 3 + 0.001 + s.fares);
-  assert(s.cash > cash - E.profiles[0].wage * 5 + s.fares);
+  assert.equal(E.recruitment(s).pending, null);
+  assert(E.setStaff(s, 5));
+  assert.equal(s.staff, 4);
+  E.step(s);
+  assert.equal(s.wages, 3.85);
+  assert(E.setStaff(s, 3));
+  assert.equal(E.recruitment(s).pending, null);
+  assert(E.setStaff(s, 4));
+  assert.equal(E.recruitment(s).pending.openAt, 4, 'cancel and recall preserves the original arrival');
 });
 
 test('at the time limit riders en route finish; undelivered orders not yet due are not late', () => {
@@ -125,6 +144,18 @@ test('upgrade preview replays the last wave with the upgrade owned', () => {
   const fleet = E.previewUpgrade(s, 'fleet');
   assert(fleet.riderWait <= actual.riderWait);
   assert.equal(s.phase, 'upgrade', 'preview leaves the real game untouched');
+});
+
+test('upgrade replay restores two riders already on deliveries in the same minute', () => {
+  const s = E.newGame(20);
+  while (s.minute < 16) E.step(s);
+  assert(s.riders.slice(1).every(r => r.job !== null));
+  E.setStaff(s, 1);
+  E.step(s);
+  assert(E.setStaff(s, 2));
+  assert(E.setStaff(s, 3));
+  while (s.phase === 'playing') E.step(s);
+  assert.equal(E.previewUpgrade(s, 'skip').wages, s.wages);
 });
 
 test('overpromising has tradeoffs and idling does not meet the contract', () => {

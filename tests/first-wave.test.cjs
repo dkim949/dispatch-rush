@@ -3,10 +3,9 @@ const assert = require('node:assert/strict');
 const E = require('../sim');
 
 function run(call_at) {
-  const s = E.newGame(42);
-  E.setStaff(s, 2);
+  const s = E.newGame(42, 2);
   while (s.phase === 'playing') {
-    if (s.minute === call_at) E.setStaff(s, 4);
+    if (s.minute === call_at) E.setStaff(s, 3);
     E.step(s);
   }
   return s;
