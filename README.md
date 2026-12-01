@@ -1,10 +1,20 @@
-# Last Mile Outpost: Dispatch Rush
-Real-time delivery operations roguelite: three short waves, one upgrade card per break.
+# Dispatch Rush
 
-Open index.html offline and press Start. Each run gets a random seed (add `?seed=42` to the URL to replay one). English is the default; Korean is in the header. Sound starts after your first click; the speaker button mutes it.
+Open [index.html](index.html) offline and select **Start Shift**. The header has play/pause, clock speed and EN/KO. At 1× a game minute takes 1.2 seconds. At 2× it takes 0.6 seconds. Use **+1 min** to pause and advance exactly one game minute.
 
-Contract: after all three waves, at least 70% on time, at most 20% late, and cash at least 0. Early deliveries count neither as on time nor late. Waves 2 and 3 each get an announced twist (kitchen jam, traffic, road closures); the wave-end screen shows what made orders late and which upgrade answers the next twist. See DESIGN.md for rules and ASSETS.md for credits.
+For a single lunch rush with immediate replay, open [first-wave.html](first-wave.html).
 
-Validation: node --test tests/sim.test.cjs; node tests/browser-smoke.cjs (temporary local Chrome profile; set SHOTS=dir to save screenshots); node tools/compare-strategies.cjs for the balance tables.
+Operate the same neighborhood through lunch, evening rush and winter rain. At each wave's first surge, check how many orders will arrive in the next four minutes and choose whether to call one rider or keep the current crew. When multiple houses have orders ready, compare each trip estimate with the time left on its promise. Select a marked house to send the next available rider there. The first such choice pauses the running clock. Select a house to resume with priority or press play to keep the queue order.
 
-[Play the single-wave retry scenario](first-wave.html).
+Open **Shift settings** to adjust rider headcount or the ETA for incoming orders. Riders cost wages after joining. Between waves, spend cash on one upgrade or keep the money. Meet the contract with at least 70% on time, at most 20% late and a nonnegative balance.
+
+Replay this city restores its orders, twists, two riders, zero promise adjustment and 30 cash. Refresh for a different city, or open `index.html?seed=42` to play the measured example.
+
+[Playtest and balance record](RUN-RECORD.md). Checks use local Node and the installed Chrome, with no package installation.
+
+    node --test tests/*.test.cjs
+    node tests/first-wave-browser.cjs
+    node tests/browser-smoke.cjs
+    node tests/browser-smoke.cjs --paired
+    node tools/compare-decisions.cjs
+    node tools/compare-strategies.cjs
