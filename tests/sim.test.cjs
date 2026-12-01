@@ -32,6 +32,34 @@ test('promise edits apply only to new orders; recruitment takes the call-up time
   assert.equal(other.orders[1].promise - base.orders[1].promise, 2);
 });
 
+test('a queued house gets the next pickup, then dispatch returns to the ordinary queue', () => {
+  const baseline = E.newGame(42, 2), priority = E.newGame(42, 2);
+  while (priority.minute < 16) { E.step(baseline); E.step(priority); }
+  assert.equal(E.prioritize(priority, 'W1-01'), false, 'An already dispatched order is ineligible');
+  assert.equal(E.prioritize(priority, 'W1-06'), true);
+  E.step(baseline); E.step(priority);
+  assert.equal(priority.priority, null, 'The priority is consumed on real pickup');
+  while (baseline.phase === 'playing') E.step(baseline);
+  while (priority.phase === 'playing') E.step(priority);
+  const ticket = s => s.orders.find(o => o.id === 'W1-06');
+  assert.deepEqual([ticket(baseline).dispatchedAt,ticket(baseline).outcome,baseline.waveStats[0].ontime], [19,'late',4]);
+  assert.deepEqual([ticket(priority).dispatchedAt,ticket(priority).outcome,priority.waveStats[0].ontime], [16,'ontime',5]);
+  assert.equal(priority.orders.find(o => o.id === 'W1-05').dispatchedAt, 19);
+  assert.equal(priority.staff, baseline.staff);
+});
+
+test('trip estimates reveal route length and known closures while hiding route variation', () => {
+  const s = E.newGame(42, 2);
+  while (s.phase === 'playing') E.step(s);
+  const withData = structuredClone(s);
+  assert(E.buy(s, 'skip'));
+  assert(E.buy(withData, 'science'));
+  const route = { distance: 4, closure: 3, variation: 1 };
+  assert.equal(E.estimateTravel(s, route), 5);
+  assert.equal(E.estimateTravel(withData, route), 8);
+  assert.equal(E.estimateTravel(withData, {...route, variation: -1}), 8);
+});
+
 test('re-enabling a rider who is mid-delivery does not delay that delivery', () => {
   const s = E.newGame(42); E.setStaff(s, 4);
   let checked = false;

@@ -64,11 +64,11 @@ function season(seed, w) {
   }));
 }
 
-function newGame(seed = 42) {
+function newGame(seed = 42, startingStaff = 3) {
   const s = {
-    seed, wave: 0, phase: 'playing', minute: 0, cash: 30, staff: 3, buffer: 0,
+    seed, wave: 0, phase: 'playing', minute: 0, cash: 30, staff: startingStaff, buffer: 0,
     levels: { fleet: 0, infra: 0, science: 0 }, riders: [], orders: [], lanes: [],
-    events: [], log: [], waveStats: [], spend: [0, 0, 0],
+    events: [], log: [], waveStats: [], investments: [], spend: [0, 0, 0],
   };
   startWave(s);
   return s;
@@ -79,10 +79,13 @@ const callup = s => Math.max(1, profiles[s.wave].callup - s.levels.fleet);
 const laneCount = s => BASE_LANES + s.levels.infra;
 const serviceTime = (s, prep) => Math.max(1, prep - (s.levels.infra > 1 ? 1 : 0));
 const extraTravel = s => profiles[s.wave].weather + profiles[s.wave].traffic + (modifiers[modifierFor(s.seed, s.wave)].traffic || 0);
-const travelTime = (s, o) => Math.max(2, o.distance + 1 + extraTravel(s) + o.closure + o.variation);
+const baseTravel = (s, o) => o.distance + 1 + extraTravel(s);
+const estimateTravel = (s, o) => baseTravel(s, o) + (s.levels.science ? o.closure : 0);
+const travelTime = (s, o) => Math.max(2, baseTravel(s, o) + o.closure + o.variation);
 
 function startWave(s) {
   s.phase = 'playing'; s.minute = 0; s.plan = season(s.seed, s.wave);
+  s.priority = null;
   s.lanes = Array.from({ length: laneCount(s) }, () => 0);
   s.riders = Array.from({ length: s.staff }, (_, i) => ({ id: 'C' + (i + 1), openAt: 0, job: null, benched: false }));
   s.wages = 0; s.fares = 0; s.log = [];
@@ -96,14 +99,17 @@ function setStaff(s, n) {
   n = clamp(Math.round(n), 1, cap(s));
   s.staff = n;
   for (let i = s.riders.length; i < n; i++)
-    s.riders.push({ id: 'C' + (i + 1), openAt: s.minute + callup(s), job: null, benched: false });
+    s.riders.push({ id: 'C' + (i + 1), openAt: s.minute + callup(s), calledAt: s.minute, job: null, benched: false });
   for (let i = 0; i < n; i++) {
     const r = s.riders[i];
     if (!r.benched) continue;
     r.benched = false;
     // A rider still on a delivery, or sent home this same minute, never left:
     // no new call-up delay. Otherwise they need the normal call-up time.
-    if (r.job === null && r.benchedAt !== s.minute) r.openAt = Math.max(s.minute + callup(s), r.openAt);
+    if (r.job === null && r.benchedAt !== s.minute) {
+      r.calledAt = s.minute;
+      r.openAt = Math.max(s.minute + callup(s), r.openAt);
+    }
   }
   for (let i = n; i < s.riders.length; i++) if (!s.riders[i].benched) { s.riders[i].benched = true; s.riders[i].benchedAt = s.minute; }
   return true;
@@ -112,6 +118,15 @@ function setStaff(s, n) {
 function setBuffer(s, n) {
   if (s.phase !== 'playing' || !Number.isFinite(n)) return false;
   s.buffer = clamp(Math.round(n), -3, 3);
+  return true;
+}
+
+const readyForPickup = (s, o) => o.wave === s.wave && left(o) && o.rider === null && o.ready <= s.minute;
+
+function prioritize(s, id) {
+  if (s.phase !== 'playing') return false;
+  if (id !== null && !s.orders.some(o => o.id === id && readyForPickup(s, o))) return false;
+  s.priority = id;
   return true;
 }
 
@@ -140,16 +155,16 @@ const activeRiders = s => s.riders.filter(r => !r.benched);
 // the rider queue or road closures. Level 1 (Data) reads closures and the
 // rider queue; level 2 also reads the kitchen line.
 function forecast(s, order, queued, service) {
-  const lvl = s.levels.science, p = profiles[s.wave];
+  const lvl = s.levels.science;
   const open = s.orders.filter(o => o.wave === s.wave && left(o) && o.rider === null).length;
   const riders = Math.max(1, activeRiders(s).length);
-  const travel = order.distance + 1;
-  if (!lvl) return service + travel + extraTravel(s) + Math.max(0, Math.ceil((open - riders) / riders)) * 2;
+  const travel = estimateTravel(s, order);
+  if (!lvl) return service + travel + Math.max(0, Math.ceil((open - riders) / riders)) * 2;
   const ready = s.minute + queued + service;
   // Rider wait: the k-th soonest free rider, where k = orders already waiting.
   const freeAt = activeRiders(s).map(r => Math.max(r.openAt, s.minute)).sort((a, b) => a - b);
   const riderWait = Math.max(0, (freeAt[Math.min(open, freeAt.length - 1)] ?? ready) - ready);
-  return (lvl > 1 ? queued : 0) + service + riderWait + travel + extraTravel(s) + order.closure;
+  return (lvl > 1 ? queued : 0) + service + riderWait + travel;
 }
 
 function accept(s, order) {
@@ -205,14 +220,16 @@ function cause(o) {
   return 'promise';
 }
 
+const wageRate = s => profiles[s.wave].wage * [1, .8, .5][s.levels.fleet];
+
 // Paid riders: on a delivery, or on shift and already joined.
 const paidRiders = s => s.riders.filter(r => r.job !== null || (!r.benched && r.openAt <= s.minute)).length;
 
 function step(s) {
   if (s.phase !== 'playing') return s;
   const p = profiles[s.wave];
-  s.log.push([s.minute, s.staff, s.buffer]);
-  const wage = round2(p.wage * (s.levels.fleet ? 0.8 : 1) * paidRiders(s));
+  s.log.push([s.minute, s.staff, s.buffer, s.priority ?? null]);
+  const wage = round2(wageRate(s) * paidRiders(s));
   s.cash = round2(s.cash - wage); s.wages = round2(s.wages + wage);
   if (s.cash < 0 && s.staff > 1) { setStaff(s, s.staff - 1); emission(s, 'shortfall', { staff: s.staff }); }
   for (const c of s.riders) {
@@ -225,10 +242,18 @@ function step(s) {
   }
   if (s.minute <= p.minutes) for (const o of s.plan) if (o.t === s.minute) accept(s, o);
   if (s.minute === p.surge) emission(s, 'surge');
-  const queue = s.orders.filter(o => o.wave === s.wave && left(o) && o.rider === null && o.ready <= s.minute);
+  const queue = s.orders.filter(o => readyForPickup(s, o));
+  const priority_index = queue.findIndex(o => o.id === s.priority);
+  if (priority_index > 0) queue.unshift(...queue.splice(priority_index, 1));
   for (const c of s.riders) {
     if (c.benched || c.job !== null || c.openAt > s.minute || !queue.length) continue;
     const o = queue.shift();
+    if (o.id === s.priority) {
+      o.prioritized = true;
+      s.priority = null;
+    }
+    o.staffAtPickup = s.staff;
+    o.calledAt = c.calledAt ?? null;
     o.rider = c.id; o.dispatchedAt = s.minute;
     c.job = o.id; c.openAt = s.minute + travelTime(s, o);
     o.plannedArrival = c.openAt;
@@ -254,6 +279,7 @@ function waveSummary(s) {
     wave: s.wave, ...m, fares: s.fares, wages: s.wages, cash: s.cash, causes,
     prepWait: avg(list.map(o => o.prepQueue)),
     riderWait: avg(list.filter(o => o.dispatchedAt != null).map(o => o.dispatchedAt - o.ready)),
+    meanPromiseError: avg(delivered.map(o => Math.abs(o.arrivedAt - o.promise))),
     promiseMiss: avg(delivered.map(o => Math.abs(o.arrivedAt - (o.promise - 1)))),
     buffer: avg(list.map(o => o.buffer)),
   };
@@ -261,6 +287,7 @@ function waveSummary(s) {
 
 function endWave(s) {
   const summary = waveSummary(s);
+  s.priority = null;
   s.waveStats[s.wave] = summary;
   s.phase = s.wave === profiles.length - 1 ? 'finished' : 'upgrade';
   if (s.phase === 'finished') {
@@ -283,6 +310,7 @@ function buy(s, key) {
     s.cash = round2(s.cash - u.cost); s.spend[s.wave] += u.cost;
     applyUpgrade(s, key);
   }
+  s.investments[s.wave + 1] = key;
   s.wave++; startWave(s);
   return true;
 }
@@ -301,13 +329,17 @@ function previewUpgrade(s, key) {
   g.waveStats = []; g.cash = 1e6;
   for (let i = 0; i < 400 && g.phase === 'playing'; i++) {
     const entry = log[Math.min(i, log.length - 1)];
-    if (entry) { setStaff(g, entry[1] + extra); setBuffer(g, entry[2]); }
+    if (entry) {
+      setStaff(g, entry[1] + extra);
+      setBuffer(g, entry[2]);
+      if (!prioritize(g, entry[3] ?? null)) prioritize(g, null);
+    }
     step(g);
   }
   return g.waveStats[g.wave];
 }
 
-const api = { MAX_PROMISE, modifierFor, modifiers, contracts, profiles, upgrades, newGame, cap, callup, setStaff, setBuffer, step, buy, metrics, season, previewUpgrade, waveSummary, paidRiders, fare };
+const api = { MAX_PROMISE, modifierFor, modifiers, contracts, profiles, upgrades, newGame, cap, callup, wageRate, estimateTravel, setStaff, setBuffer, prioritize, step, buy, metrics, season, previewUpgrade, waveSummary, paidRiders, fare };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else root.DispatchRush = api;
 })(globalThis);
