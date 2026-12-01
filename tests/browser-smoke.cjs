@@ -102,7 +102,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // Drive one wave through the real buttons: hold staff/buffer targets every minute.
     const playWave = (staff, buffer) => js(`(()=>{const $=id=>document.getElementById(id),S=()=>window.__rush.state,choices=[];
       for(let n=0;n<120&&S().phase==='playing';n++){
-        for(let k=0;k<8&&S().staff<${staff}&&!$('staff-up').disabled;k++)$('staff-up').click();
+        if(S().staff<${staff}&&!$('staff-up').disabled)$('staff-up').click();
         for(let k=0;k<8&&S().staff>${staff}&&!$('staff-down').disabled;k++)$('staff-down').click();
         for(let k=0;k<8&&S().buffer<${buffer};k++)$('eta-up').click();
         for(let k=0;k<8&&S().buffer>${buffer};k++)$('eta-down').click();
@@ -137,7 +137,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
           if(callAt===20) await shot('queue-'+locale+(mobile?'-phone':'-desktop'));
           assert.equal(await settingsOpen(),false);
           await act('#settings-toggle');
-          await act('#staff-up'); await act('#staff-up');
+          await act('#staff-up');
+          assert(await js(dom('staff-up')+'.disabled'));
+          await click('staff-up');
+          assert.equal(await state('staff'),3,'A second tap cannot queue a second rider');
           assert.match(await text('staff-joining'), /Joining|합류 중/);
           if(callAt===9) {
             await act('#clock-step');
@@ -165,13 +168,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
           results.push([order.dispatchedAt,order.outcome,order.payout,await state('waveStats[0].wages'),await state('waveStats.map(w=>w.ontime)')]);
           if(callAt===9) {
             assert.match(await text('result-story'),/Last run|지난 판/);
-            assert.match(await text('result-story'),/-4\.98 → -5\.08/);
+            assert.match(await text('result-story'),/-1\.77 → -4\.54/);
             await shot('receipt-'+locale+(mobile?'-phone':'-desktop'));
           }
           await act('#retry');
           assert.equal(await settingsOpen(),false,'Replay closes Shift settings');
         }
-        assert.deepEqual(results.map(r=>r.slice(0,4)),[[19,'late',3.5,48.4],[16,'ontime',7.5,60.5]]);
+        assert.deepEqual(results.map(r=>r.slice(0,4)),[[19,'late',3.5,42.35],[16,'ontime',7.5,48.4]]);
         console.log(locale,mobile?'phone':'desktop',JSON.stringify(results));
       }
       await navigate();
@@ -233,6 +236,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     async function checkPayroll(locale) {
       assert.equal(await text('ops-current-pay'),locale==='ko'?'현재 ¤1.10/분':'Now ¤1.10/min');
       assert.equal(await text('ops-cost'),locale==='ko'?'2분 후 합류 · +¤0.55/분':'Joins in 2 min · +¤0.55/min');
+      assert.equal(await js("document.getElementById('ops-call').classList.contains('prime') === document.getElementById('ops-keep').classList.contains('prime')"),true,'Both rush choices have equal emphasis');
       await checkTextFit('#ops-choice','#ops-current-pay,#ops-cost');
     }
     const clockButtons = '#play,#speed-normal,#speed-fast,#language';
@@ -306,7 +310,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         const view = locale+'-'+width;
         const tap = selector => input(selector,true);
         assert.equal(await hidden('start-screen'),false);
-        assert.match(await text('start-goal'),/call a rider|라이더를 부르/i);
+        assert.match(await text('start-goal'),locale==='ko'?/봉투/:/bags/i);
         await checkLayout(clockButtons+',#start-game,#settings-toggle,#clock-step');
         await checkClosedSettings();
         await shot('start-'+view);
@@ -314,11 +318,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         assert.equal(await hidden('start-screen'),true);
         await tap('#play');
         assert.equal(await running(),false);
+        assert.match(await text('ops-shop'),/2\/5/);
+        assert.match(await text('ops-shop'),locale==='ko'?/2분 후/:/2 min/i);
+        assert.match(await text('ops-shop'),/0\.55/);
+        await checkTextFit('#ops-shop','small');
         await tap('#settings-toggle');
         assert.equal(await settingsOpen(),true);
         assert.match(await text('settings-toggle'),locale==='ko'?/운영 조정/:/Shift settings/i);
         await checkLayout('#staff-up,#staff-down,#eta-up,#eta-down,#help,#mute');
         await tap('#staff-up');
+        assert.equal(await js("['ops-shop','staff-up'].every(id=>document.getElementById(id).disabled)"),true);
+        assert.match(await text('ops-shop'),locale==='ko'?/합류 중/:/joining/i);
+        assert.match(await text('ops-shop'),/3\/5/);
+        await click('ops-shop');
+        await click('staff-up');
         await tap('#eta-up');
         assert.deepEqual(await js('[__rush.state.staff,__rush.state.buffer]'),[3,1]);
         await shot('settings-'+view);
@@ -528,11 +541,33 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await phone(320);
     await shot('play-en-320');
     await desktop();
+    // A call just before a surge locks every entry point until the rider arrives.
+    await navigate('?seed=42');
+    await advanceTo(8);
+    await input('#ops-shop');
+    await click('clock-step');
+    assert.equal(await hidden('ops-choice'),false);
+    assert(await js(dom('ops-call')+'.disabled'));
+    await click('ops-call');
+    assert.equal(await state('staff'),3);
+    await input('#ops-keep');
+    assert(await js(dom('ops-shop')+'.disabled'));
+    await click('clock-step');
+    await input('#ops-shop');
+    assert.equal(await state('staff'),4,'Recruitment unlocks at arrival');
+    await advanceTo(12);
+    await input('#ops-shop');
+    await advanceTo(14);
+    assert.equal(await state('staff'),5);
+    assert(await js(dom('ops-shop')+'.disabled'),'Roster cap still applies after arrival');
+    assert.match(await text('ops-shop'),/5\/5/);
+
     // Finish wave 1 (seed 42 winning line: 2 riders +1, Rider pool, 5 +2, skip, 6 +2).
     await navigate('?seed=42');
     await playWave(2,1);
     assert.equal(await hidden('upgrade'),false,'Wave-end overlay');
     assert.match(await text('up-title'),/Wave 1 clear/);
+    assert.match(await text('up-stats'),/wages/i);
     assert.equal(await js("document.querySelectorAll('#cards button').length"),3);
     assert.match(await text('cards'),/→/,'Cards show predicted effect');
     assert.match(await text('up-next'),/Road closures/);
@@ -549,6 +584,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await playWave(6,2);
     assert.equal(await hidden('results'),false);
     assert.equal(await text('result-title'),'Contract met!');
+    assert.match(await text('result-stats'),/wages/i);
     assert((await text('result-story')).length>0,'Result preserves the run receipt');
     await shot('results-desktop');
     await click('retry');

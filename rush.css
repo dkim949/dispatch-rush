@@ -66,9 +66,9 @@ select{min-height:40px;background:#214762;border:2px solid #6e9eb7;border-radius
 .overlay{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:#07101fd0;padding:12px;animation:fade .25s steps(3)}
 .panel{width:min(760px,100%);max-height:100%;overflow:auto;background:#1b3450;border:3px solid #ac925f;box-shadow:6px 6px #07101f;padding:16px;display:grid;gap:12px;text-align:center;animation:slide .3s steps(4)}
 .panel h2{margin:0;font:400 clamp(1.6rem,5vw,2.4rem) NeoDGM,system-ui;color:var(--gold);text-shadow:3px 3px #523a58}.panel h2.good{color:var(--good)}.panel h2.bad{color:var(--bad)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.stat{display:flex;justify-content:center;align-items:center;gap:8px;background:#142942;border:2px solid var(--line);padding:8px;font-size:clamp(1.5rem,5vw,2.3rem)}
-.stat.good{color:var(--good);border-color:var(--good)}.stat.bad{color:var(--bad);border-color:var(--bad)}.stat.coin{color:var(--gold)}.stat b{font-weight:400}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stat{display:grid;align-content:center;justify-items:center;gap:3px;background:#142942;border:2px solid var(--line);padding:8px;font-size:clamp(1.5rem,5vw,2.3rem)}
+.stat small{font-size:.8rem;color:var(--mute)}.stat.good{color:var(--good);border-color:var(--good)}.stat.bad{color:var(--bad);border-color:var(--bad)}.stat.coin{color:var(--gold)}.stat b{font-weight:400}
 .hint{margin:0;font-size:1.1rem;color:#fff3d9}
 .next{display:flex;justify-content:center;align-items:center;gap:8px;color:var(--mute)}.next b{color:var(--ink)}.next .px{font-size:1.4rem;color:var(--gold)}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
@@ -110,27 +110,3 @@ select{min-height:40px;background:#214762;border:2px solid #6e9eb7;border-radius
 
 #result-story{text-align:left;line-height:1.45}
 #result-story p{margin:4px 0;padding:7px 10px;background:#142942;border-left:3px solid var(--gold)}
-
-/* Warm enamel controls around a daylight tabletop district. */
-:root{color-scheme:light;--ink:#243f3d;--mute:#526c66;--gold:#805124;--panel:#fffaf0;--line:#b3b9a2;--good:#19745d;--bad:#aa3931;--early:#345e83}
-body{background:#eeeadd;color:var(--ink);font:500 16px system-ui,sans-serif}
-:focus-visible{outline-color:#326257}
-main{width:min(1020px,100%);gap:8px}
-button,select{font-family:inherit;color:#294a44;background:#eff1e3;border-color:#a7b49d;border-radius:9px;box-shadow:0 2px #839383}
-button.prime{background:#24695e;border-color:#235b51;color:white}
-#play.running{background:#e8bc78;border-color:#a47b44;color:#243f3d}
-.clock-speeds button[aria-pressed=true]{background:#cfdfcb;border-color:#588373;color:#23483f;font-weight:750}
-.stage{background:#bbdbd9;border:1px solid #aeb8a1;border-radius:18px;box-shadow:0 3px 0 #b9bda9}
-.dial,.stat,.dispatch-strip,.panel,#result-story p,.cards button{background:#fffaf0;border:1px solid var(--line);border-radius:11px;box-shadow:none}
-.timer{background:#dce1cb;border-color:#b9c3aa}
-.wave-box b,.panel h2,.cards strong{color:var(--ink);text-shadow:none;font-family:inherit;font-weight:700}
-.twist{background:#fff9e9ef;color:#87452d;border:1px solid #9fae96;border-radius:14px}
-#map .map-caption{font:750 20px system-ui;fill:#253f39;stroke:#fff8df;stroke-width:6px;stroke-linejoin:round}
-#map .map-caption.at-risk{fill:#953a2b;stroke:#fff6da}
-.panel .hint,.next b,.delta,.cards em,.pred small{color:var(--ink)}
-.overlay{background:#203e378c}.panel{padding:18px;box-shadow:0 10px 40px #17372e42}
-.dots span{border-radius:50%;background:#c9d0b9;border-color:#adbaa2}.dots .now{background:#e5a152;border-color:#9c652c}
-.pop,.toast{color:#fff4c2}
-@media(min-width:761px){#map{max-height:58vh;background:#bbdbd9}.stage{display:grid;place-items:center}#map{height:min(58vh,572px);width:auto;max-width:100%}.fx{width:min(100%,98.66vh);margin:auto}}
-@media(max-width:760px){#result-stats .coin{font-size:clamp(1rem,4vw,1.45rem)}#map .map-caption{font-size:25px}}
-#map text.address-number{fill:#fff;stroke:none;font:750 18px system-ui}

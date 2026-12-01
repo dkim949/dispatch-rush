@@ -20,7 +20,7 @@ const COPY = {
     twist: { calm: 'Calm', kitchen: 'Kitchen jam', traffic: 'Traffic', storm: 'Road closures' },
     twistSub: { calm: 'warm-up', kitchen: '+2 min prep', traffic: '+2 min travel', storm: '0–4 min closures' },
     start: 'Start shift', resume: 'Resume', pause: 'Pause', next: 'Next', skip: 'Skip',
-    startGoal: 'Deliver on time. If bags pile up, call a rider at the shop.',
+    startGoal: 'Deliver on time. Watch the bags at the shop. Will a rider return before they pile up?',
     riders: 'Riders', settings: 'Shift settings',
     clear: n => 'Wave ' + n + ' clear', hint: { prep: 'Kitchen backed up', riders: 'Not enough riders', promise: 'Promises too tight' },
     up: { infra: 'Depot', fleet: 'Rider pool', science: 'Data' },
@@ -30,7 +30,7 @@ const COPY = {
       ['check', 'On time = arrive 3 min before to 1 min after the promise.'],
       ['cross', 'Late = after that, or never delivered.'],
       ['coin', 'Early is not on time, and long promises pay less.'],
-      ['rider', 'Riders join in 2–3 min and are paid while on shift.'],
+      ['rider', 'Call one rider at a time. Wages start on arrival and continue between pickups.'],
       ['road', 'Select a house to give it the next pickup.'],
       ['clock', 'Promise changes in Shift settings apply to new orders.'],
       ['data', 'Goal after 3 waves: ✓ ≥70%, ✗ ≤20%, cash ≥0.'],
@@ -43,7 +43,7 @@ const COPY = {
     twist: { calm: '평온', kitchen: '주방 정체', traffic: '교통 체증', storm: '도로 통제' },
     twistSub: { calm: '몸풀기', kitchen: '조리 +2분', traffic: '이동 +2분', storm: '통제 0–4분' },
     start: '배달 시작', resume: '계속', pause: '일시정지', next: '다음', skip: '건너뛰기',
-    startGoal: '약속 시간에 배달하세요. 봉투가 쌓이면 가게에서 라이더를 부르세요.',
+    startGoal: '약속 시간에 배달하세요. 가게에 봉투가 쌓이기 전에 라이더가 돌아올까요?',
     riders: '라이더', settings: '운영 조정',
     clear: n => '웨이브 ' + n + ' 완료', hint: { prep: '주방이 밀렸어요', riders: '라이더가 부족해요', promise: '약속이 빡빡해요' },
     up: { infra: '보급소', fleet: '라이더 풀', science: '예측 데이터' },
@@ -53,7 +53,7 @@ const COPY = {
       ['check', '정시 = 약속 3분 전 ~ 1분 후 도착.'],
       ['cross', '지각 = 그보다 늦거나 미배송.'],
       ['coin', '이른 도착은 정시가 아니고, 긴 약속은 운임이 줄어요.'],
-      ['rider', '라이더는 2–3분 뒤 합류하고 근무 중 임금을 받아요.'],
+      ['rider', '한 번에 한 명씩 호출해요. 합류하면 주문을 기다리는 동안에도 임금이 나가요.'],
       ['road', '집을 선택하면 그곳으로 갈 주문을 먼저 픽업해요.'],
       ['clock', '운영 조정에서 바꾼 약속 시간은 새 주문부터 적용돼요.'],
       ['data', '3웨이브 후 목표: ✓ 70% 이상, ✗ 20% 이하, 잔액 0 이상.'],
@@ -205,16 +205,19 @@ function feedback() {
 }
 
 // ---------- wave-end and results ----------
-function statBlock(on, late, cash, cashLabel) {
-  const good = (v, ok) => v == null ? '' : ok ? 'good' : 'bad';
-  return `<div class="stat ${good(on, on >= E.contracts.onTime)}">${icon('check')}<b>${pct(on)}</b></div>` +
-    `<div class="stat ${good(late, late <= E.contracts.late)}">${icon('cross')}<b>${pct(late)}</b></div>` +
-    `<div class="stat coin ${cash < 0 ? 'bad' : ''}">${icon('coin')}<b>${cashLabel}</b></div>`;
+function statBlock(stats, wages, cash) {
+  function stat(label, value, color = '') {
+    return `<div class="stat ${color}"><small>${label}</small><b>${value}</b></div>`;
+  }
+  return stat(local('On time', '정시') + ' ' + stats.ontime + '/' + stats.orders, pct(stats.rateOn), stats.rateOn >= E.contracts.onTime ? 'good' : 'bad') +
+    stat(local('Late', '지각'), pct(stats.rateLate), stats.rateLate <= E.contracts.late ? 'good' : 'bad') +
+    stat(local('Rider wages', '라이더 임금'), '¤' + wages.toFixed(2)) +
+    stat(local('Cash left', '남은 잔액'), '¤' + cash.toFixed(2), cash < 0 ? 'bad' : 'coin');
 }
 function renderUpgrade() {
-  const t = T(), w = s.waveStats[s.wave], all = E.metrics(s, true);
+  const t = T(), w = s.waveStats[s.wave];
   $('up-title').textContent = t.clear(s.wave + 1);
-  $('up-stats').innerHTML = statBlock(all.rateOn, all.rateLate, s.cash, Math.floor(s.cash));
+  $('up-stats').innerHTML = statBlock(w, w.wages, s.cash);
   const top = Object.entries(w.causes).sort((a, b) => b[1] - a[1])[0];
   const nextTwist = twistOf(s.wave + 1);
   const hint = $('up-hint');
@@ -273,7 +276,7 @@ function renderResults() {
   const t = T(), a = E.metrics(s, true);
   $('result-title').textContent = s.won ? t.won : t.lost;
   $('result-title').className = s.won ? 'good' : 'bad';
-  $('result-stats').innerHTML = statBlock(a.rateOn, a.rateLate, s.cash, s.cash.toFixed(2));
+  $('result-stats').innerHTML = statBlock(a, s.waveStats.reduce((total, w) => total + w.wages, 0), s.cash);
   $('result-story').replaceChildren(...s.waveStats.map(w => { const p=document.createElement('p'); p.textContent=receipt(w); return p; }));
   if (previous) {
     const last = E.metrics(previous, true);
@@ -284,6 +287,31 @@ function renderResults() {
     $('result-story').prepend(comparison);
   }
   $('retry').textContent = t.retry;
+}
+
+function hiringTerms() {
+  const {pending, delay, rate} = E.recruitment(s);
+  const cap = E.cap(s), capped = s.staff >= cap;
+  const wage = '¤' + rate.toFixed(2);
+  const roster = s.staff + '/' + cap;
+  const payroll = '¤' + (E.paidRiders(s) * rate).toFixed(2);
+  let title = local('Call 1 rider', '1명 호출');
+  let terms;
+  if (pending) {
+    title = T().joining;
+    const remaining = pending.openAt - s.minute;
+    terms = local(`1 rider in ${remaining} min · +${wage}/min`, `1명 ${remaining}분 후 합류 · +${wage}/분`);
+  } else if (capped) {
+    title = local('Roster full', '라이더 한도 도달');
+    terms = local('All slots filled', '모든 자리 배정됨');
+  } else if (s.riders[s.staff]?.job != null) {
+    terms = local(`Already paid · ${wage}/min after delivery`, `이미 지급 중 · 배달 후에도 분당 ${wage}`);
+  } else if (!delay) {
+    terms = local(`Joins now · +${wage}/min`, `즉시 합류 · +${wage}/분`);
+  } else {
+    terms = local(`Joins in ${delay} min · +${wage}/min`, `${delay}분 후 합류 · +${wage}/분`);
+  }
+  return {label: title + ' · ' + roster, terms, payroll: local(`Now ${payroll}/min`, `현재 ${payroll}/분`), blocked: Boolean(pending) || capped, pending};
 }
 
 // ---------- main render ----------
@@ -303,10 +331,8 @@ function render() {
   $('timer-fill').parentElement.classList.toggle('grace', s.minute > p.minutes && live);
   $('shift').textContent = s.minute + local(' min','분');
   // Optional staffing and new-order promise controls.
-  const joining = s.riders.filter(r => !r.benched && !r.job && r.openAt > s.minute);
-  const staff_joining = $('staff-joining');
-  staff_joining.hidden = !joining.length;
-  staff_joining.textContent = joining.length ? t.joining + ' ×' + joining.length : '';
+  const hiring = hiringTerms();
+  $('staff-joining').textContent = (hiring.pending ? t.joining + ' · ' : '') + hiring.terms;
   const ticket = s.orders.findLast(o => o.wave === s.wave);
   const science = s.investments[s.wave] === 'science';
   $('ticket').hidden = !ticket || !(ticket.buffer || s.buffer || science);
@@ -317,10 +343,10 @@ function render() {
   $('promise-label').textContent = local('New promises','새 약속');
   $('staff').textContent = s.staff + '/' + E.cap(s);
   $('buffer').textContent = signed(s.buffer) + t.minute;
-  $('payroll').textContent = '¤' + (E.wageRate(s)*E.paidRiders(s)).toFixed(2) + '/' + t.minute;
+  $('payroll').textContent = hiring.payroll;
   $('buffer-cost').textContent = local('New orders only','새 주문부터');
   for (const id of ['play', 'clock-step', 'speed-normal', 'speed-fast']) $(id).disabled = !live || help_open;
-  $('staff-down').disabled = !live || s.staff <= 1; $('staff-up').disabled = !live || s.staff >= E.cap(s);
+  $('staff-down').disabled = !live || s.staff <= 1; $('staff-up').disabled = !live || hiring.blocked;
   $('eta-down').disabled = !live || s.buffer <= -3; $('eta-up').disabled = !live || s.buffer >= 3;
   $('start-screen').hidden = !ready || !live;
   $('start-goal').textContent = t.startGoal;
@@ -344,7 +370,7 @@ function render() {
   $('upgrade').hidden = s.phase !== 'upgrade';
   $('results').hidden = s.phase !== 'finished';
   $('app').inert = !live || help_open;
-  ops?.render(s, lang, live && !help_open && !ready);
+  ops?.render(s, lang, live && !help_open && !ready, hiring);
   if (s.phase === 'upgrade') renderUpgrade();
   if (s.phase === 'finished') renderResults();
   if (lastPhase !== s.phase) {

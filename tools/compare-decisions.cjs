@@ -13,7 +13,7 @@ function finish(s, controls = () => {}) {
 function lunch(seed, staff, callMinute) {
   const s = E.newGame(seed, staff);
   finish(s, () => {
-    if (s.minute === callMinute) E.setStaff(s, staff + 2);
+    if (s.minute === callMinute) E.setStaff(s, staff + 1);
   });
   const o = s.orders[5];
   return {seed, staff, callMinute, ticket:o.id, wait:o.dispatchedAt-o.ready,

@@ -76,6 +76,7 @@ function newGame(seed = 42, startingStaff = 3) {
 
 const cap = s => BASE_CAP + 2 * s.levels.fleet;
 const callup = s => Math.max(1, profiles[s.wave].callup - s.levels.fleet);
+const wageRate = s => profiles[s.wave].wage * [1, .8, .5][s.levels.fleet];
 const laneCount = s => BASE_LANES + s.levels.infra;
 const serviceTime = (s, prep) => Math.max(1, prep - (s.levels.infra > 1 ? 1 : 0));
 const extraTravel = s => profiles[s.wave].weather + profiles[s.wave].traffic + (modifiers[modifierFor(s.seed, s.wave)].traffic || 0);
@@ -94,24 +95,33 @@ function startWave(s) {
   emission(s, 'wave');
 }
 
+function recruitment(s) {
+  const pending = s.riders.find(r => !r.benched && r.job === null && r.openAt > s.minute) ?? null;
+  const next = s.riders[s.staff];
+  const remaining = Math.max(0, (next?.openAt ?? s.minute) - s.minute);
+  const returning = next?.job != null || next?.benchedAt === s.minute;
+  return { pending, delay: returning ? remaining : Math.max(remaining, callup(s)), rate: wageRate(s) };
+}
+
 function setStaff(s, n) {
   if (s.phase !== 'playing' || !Number.isFinite(n)) return false;
-  n = clamp(Math.round(n), 1, cap(s));
-  s.staff = n;
-  for (let i = s.riders.length; i < n; i++)
-    s.riders.push({ id: 'C' + (i + 1), openAt: s.minute + callup(s), calledAt: s.minute, job: null, benched: false });
-  for (let i = 0; i < n; i++) {
-    const r = s.riders[i];
-    if (!r.benched) continue;
-    r.benched = false;
-    // A rider still on a delivery, or sent home this same minute, never left:
-    // no new call-up delay. Otherwise they need the normal call-up time.
-    if (r.job === null && r.benchedAt !== s.minute) {
-      r.calledAt = s.minute;
-      r.openAt = Math.max(s.minute + callup(s), r.openAt);
+  n = clamp(Math.round(n), 1, Math.min(cap(s), s.staff + 1));
+  if (n > s.staff) {
+    const { pending, delay } = recruitment(s);
+    if (pending) return false;
+    const r = s.riders[s.staff];
+    if (r) {
+      r.benched = false;
+      if (r.job === null && r.benchedAt !== s.minute) {
+        r.calledAt = s.minute;
+        r.openAt = s.minute + delay;
+      }
+    } else {
+      s.riders.push({ id: 'C' + n, openAt: s.minute + delay, calledAt: s.minute, job: null, benched: false });
     }
   }
-  for (let i = n; i < s.riders.length; i++) if (!s.riders[i].benched) { s.riders[i].benched = true; s.riders[i].benchedAt = s.minute; }
+  for (let i = n; i < s.staff; i++) { s.riders[i].benched = true; s.riders[i].benchedAt = s.minute; }
+  s.staff = n;
   return true;
 }
 
@@ -219,8 +229,6 @@ function cause(o) {
   if (prep >= 2) return 'prep';
   return 'promise';
 }
-
-const wageRate = s => profiles[s.wave].wage * [1, .8, .5][s.levels.fleet];
 
 // Paid riders: on a delivery, or on shift and already joined.
 const paidRiders = s => s.riders.filter(r => r.job !== null || (!r.benched && r.openAt <= s.minute)).length;
@@ -330,7 +338,11 @@ function previewUpgrade(s, key) {
   for (let i = 0; i < 400 && g.phase === 'playing'; i++) {
     const entry = log[Math.min(i, log.length - 1)];
     if (entry) {
-      setStaff(g, entry[1] + extra);
+      // Several benched riders still out on deliveries can be restored in the same minute.
+      const target = clamp(entry[1] + extra, 1, cap(g));
+      do {
+        if (!setStaff(g, target)) break;
+      } while (g.staff < target);
       setBuffer(g, entry[2]);
       if (!prioritize(g, entry[3] ?? null)) prioritize(g, null);
     }
@@ -339,7 +351,7 @@ function previewUpgrade(s, key) {
   return g.waveStats[g.wave];
 }
 
-const api = { MAX_PROMISE, modifierFor, modifiers, contracts, profiles, upgrades, newGame, cap, callup, wageRate, estimateTravel, setStaff, setBuffer, prioritize, step, buy, metrics, season, previewUpgrade, waveSummary, paidRiders, fare };
+const api = { MAX_PROMISE, modifierFor, modifiers, contracts, profiles, upgrades, newGame, cap, callup, wageRate, recruitment, estimateTravel, setStaff, setBuffer, prioritize, step, buy, metrics, season, previewUpgrade, waveSummary, paidRiders, fare };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else root.DispatchRush = api;
 })(globalThis);

@@ -3,23 +3,29 @@
   max-width: 100%;
 }
 
-.ops-shop, .ops-choice, .ops-status, .ops-target, .ops-route-hint {
+.ops-choice, .ops-status, .ops-target, .ops-route-hint {
   position: absolute;
   z-index: 2;
 }
 
 button.ops-shop {
-  top: 19%;
-  left: 27%;
-  translate: -50% -50%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 12px;
+  margin: 4px auto;
+  max-width: calc(100% - 12px);
   background: #fffaf0;
   border-color: #3b7165;
   box-shadow: 0 2px #809e8d;
   color: #295951;
   font-size: .83rem;
   font-weight: 750;
-  white-space: nowrap;
+  white-space: normal;
 }
+.ops-shop small { font-size: .79rem; font-weight: 550; }
+button.ops-shop:disabled { opacity: 1; background: #e7e9dc; box-shadow: none; border-color: #9fae96; }
 
 .ops-choice {
   top: 13%;
@@ -86,8 +92,7 @@ button.ops-target[aria-pressed="true"] {
   font-weight: 700;
 }
 
-.ops-route-hint { left: auto; right: 6px; pointer-events: none; }
-.ops-route-hint.route-paused { position: relative; bottom: auto; right: auto; width: fit-content; margin: 0 6px 6px auto; }
+.ops-route-hint { pointer-events: none; position: relative; bottom: auto; right: auto; width: fit-content; margin: 0 6px 6px auto; }
 
 #map[data-ops-destination="1"] [data-destination="1"] circle,
 #map[data-ops-destination="2"] [data-destination="2"] circle,
@@ -99,7 +104,7 @@ button.ops-target[aria-pressed="true"] {
 
 @media (max-width: 760px) {
   .ops-board { width: 100%; }
-  button.ops-shop { top: 16%; left: 33%; padding-inline: 5px; }
+
 }
 
 @media (max-width: 760px), (max-height: 680px) {

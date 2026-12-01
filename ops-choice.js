@@ -7,24 +7,27 @@
     map.before(board);
     board.innerHTML = `
       <div class="ops-map-frame">
-        <button id="ops-shop" class="ops-shop" type="button" hidden></button>
         ${[1, 2, 3].map(region => `<button class="ops-target" type="button" data-region="${region}" hidden>
           ${region}<small class="ops-urgency"></small><small class="ops-trip"></small>
         </button>`).join('')}
         <p id="ops-status" class="ops-status" role="status" hidden></p>
       </div>
+      <button id="ops-shop" class="ops-shop" type="button" hidden>
+        <strong></strong><small></small>
+      </button>
       <p id="ops-route-hint" class="ops-route-hint" role="status" hidden></p>
       <div id="ops-choice" class="ops-choice" role="group" aria-labelledby="ops-title" hidden>
         <p id="ops-title" class="ops-title" aria-live="polite"></p>
         <p class="ops-demand"><span class="ops-incoming"></span><span class="ops-available"></span></p>
         <div class="ops-actions">
-          <button id="ops-call" class="prime" type="button" aria-describedby="ops-current-pay ops-cost"></button>
+          <button id="ops-call" type="button" aria-describedby="ops-current-pay ops-cost"></button>
           <button id="ops-keep" type="button"></button>
         </div>
         <p class="ops-payroll"><span id="ops-current-pay"></span><span id="ops-cost"></span></p>
       </div>`;
-    board.querySelector('.ops-map-frame').prepend(map);
+    board.querySelector('.ops-map-frame').prepend(map, document.getElementById('fx'));
     const shop = board.querySelector('#ops-shop');
+    const shop_label = shop.querySelector('strong'), shop_terms = shop.querySelector('small');
     const choice = board.querySelector('#ops-choice');
     const title = board.querySelector('#ops-title');
     const incoming = board.querySelector('.ops-incoming');
@@ -123,37 +126,27 @@
       };
     }
 
-    function render(state, lang, live) {
+    function render(state, lang, live, hiring) {
       sync(state);
       const local = (en, ko) => lang === 'ko' ? ko : en;
-      const capped = state.staff >= E.cap(state);
       const focused = document.activeElement;
       choice.hidden = !live || !pending;
       shop.hidden = !live || pending || route_pending;
-      shop.disabled = capped;
-      shop.textContent = capped ? local('Roster full', '라이더 한도') : local('+ Rider', '+ 라이더');
-      shop.setAttribute('aria-label', capped ? shop.textContent : local('Call one rider from the shop', '가게에서 라이더 1명 호출'));
+      shop.disabled = hiring.blocked;
+      shop_label.textContent = hiring.label;
+      shop_terms.textContent = hiring.terms;
       if (!choice.hidden) {
         const idle = state.riders.filter(r => !r.benched && r.job === null && r.openAt <= state.minute).length;
         const upcoming = state.plan.filter(o => state.minute <= o.t && o.t < state.minute + 4).length;
-        const next_rider = state.riders[state.staff];
-        const scheduled_delay = Math.max(0, (next_rider?.openAt ?? state.minute) - state.minute);
-        const delay = next_rider?.benchedAt === state.minute ? scheduled_delay : Math.max(scheduled_delay, E.callup(state));
-        const rate = E.wageRate(state);
-        const wage = '¤' + rate.toFixed(2);
-        const payroll = '¤' + (E.paidRiders(state) * rate).toFixed(2);
         const heading = local('Rush incoming', '주문 폭주 예고');
         if (title.textContent !== heading) title.textContent = heading;
         incoming.textContent = local(`Next 4 min · ${upcoming} ${upcoming === 1 ? 'order' : 'orders'}`, `앞으로 4분 · 주문 ${upcoming}건`);
         available.textContent = local(`${idle} ${idle === 1 ? 'rider' : 'riders'} free`, `즉시 배차 ${idle}명`);
-        call.textContent = local('Call 1 rider', '1명 호출');
-        call.disabled = capped;
+        call.textContent = hiring.label;
+        call.disabled = hiring.blocked;
         keep.textContent = local('Keep staff', '인원 유지');
-        current_pay.textContent = local(`Now ${payroll}/min`, `현재 ${payroll}/분`);
-        if (capped) cost.textContent = local('Roster full', '라이더 한도 도달');
-        else if (next_rider?.job != null) cost.textContent = local(`Already paid · ${wage}/min after delivery`, `이미 지급 중 · 배달 후에도 분당 ${wage}`);
-        else if (delay === 0) cost.textContent = local(`Joins now · +${wage}/min`, `즉시 합류 · +${wage}/분`);
-        else cost.textContent = local(`Joins in ${delay} min · +${wage}/min`, `${delay}분 후 합류 · +${wage}/분`);
+        current_pay.textContent = hiring.payroll;
+        cost.textContent = hiring.terms;
       }
 
       calls = calls.filter(({ rider, minute, current_job }) => {
@@ -209,7 +202,6 @@
         `${pickup.rider} ${pickup.id} 픽업 → ${pickup.region + 1}번`));
       const notice = live ? messages.join(' · ') : '';
       route_hint.hidden = stops.size < 2 || (!route_pending && Boolean(notice));
-      route_hint.classList.toggle('route-paused', route_pending);
       const hint = route_pending ? local('Choose a stop · ▶ Keep order', '목적지 선택 · ▶ 순서 유지') :
         local('Choose next stop', '다음 목적지 선택');
       if (route_hint.textContent !== hint) route_hint.textContent = hint;

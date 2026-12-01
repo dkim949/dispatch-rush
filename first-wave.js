@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const fixedSeed = params.has('seed') ? Number(params.get('seed')) : null;
 const newSeed = () => fixedSeed ?? 42;
-function firstWave() { const game = E.newGame(newSeed()); E.setStaff(game, 2); return game; }
+function firstWave() { return E.newGame(newSeed(), 2); }
 let lang = 'en';
 try { if (localStorage.getItem('dispatch-rush:language') === 'ko') lang = 'ko'; } catch {}
 let s = firstWave(), actions = [], timer = null, lastPhase = 'playing';
@@ -29,7 +29,7 @@ const COPY = {
       ['check', 'On time = arrive 3 min before to 1 min after the promise.'],
       ['cross', 'Late = after that, or never delivered.'],
       ['coin', 'Early is not on time, and long promises pay less.'],
-      ['rider', 'Riders join in 2–3 min and are paid while on shift.'],
+      ['rider', 'Call one rider at a time. Wages start when they join, even while idle.'],
       ['clock', 'Promise changes apply to new orders.'],
       ['data', 'After the first rush, try the same orders again.'],
     ],
@@ -51,7 +51,7 @@ const COPY = {
       ['check', '정시 = 약속 3분 전 ~ 1분 후 도착.'],
       ['cross', '지각 = 그보다 늦거나 미배송.'],
       ['coin', '이른 도착은 정시가 아니고, 긴 약속은 운임이 줄어요.'],
-      ['rider', '라이더는 2–3분 뒤 합류하고 근무 중 임금을 받아요.'],
+      ['rider', '한 명씩 호출할 수 있어요. 합류하면 주문을 기다리는 동안에도 임금을 받아요.'],
       ['clock', '약속 변경은 새 주문부터 적용돼요.'],
       ['data', '첫 러시가 끝나면 같은 주문으로 다시 해볼 수 있어요.'],
     ],
@@ -97,13 +97,12 @@ const twistOf = w => E.modifierFor(s.seed, w);
 const sfx = name => sound()?.play(name);
 
 // ---------- map ----------
-function paintMap() {
+function paintMap(ready_bags) {
   const svg = sv('svg', { viewBox: '0 0 660 388', role: 'img', 'aria-label': 'Delivery district' });
   art.terrain(svg);
   const tw = twistOf(s.wave);
   for (const [a, b] of roads) art.road(svg, { a, b, minutes: 0 }, coords[a], coords[b], tw === 'storm' && a === 2 && b === 3, s.riders.some(r => s.orders.find(o => o.id === r.job)?.region === b - 1 && a === 0), '');
-  const kitchenQueue = s.orders.filter(o => o.wave === s.wave && o.outcome === null && o.rider === null).length;
-  art.landmark(svg, { type: 'depot', name: '' }, ...coords[0], true, kitchenQueue > 0);
+  art.landmark(svg, { type: 'depot', name: '' }, ...coords[0], true, ready_bags > 0);
   for (let i = 0; i < 3; i++) art.landmark(svg, { type: 'shelter', name: '' }, ...coords[i + 1], false, false);
   if (E.profiles[s.wave].weather) {
     const r = sv('g', { opacity: '.3', 'aria-hidden': 'true' });
@@ -111,10 +110,10 @@ function paintMap() {
     svg.append(r);
   }
   const label = (x, y, value) => { const n = sv('text', { x, y, 'text-anchor': 'middle' }); n.textContent = value; svg.append(n); };
-  label(coords[0][0], coords[0][1] + 58, T().shop + ' · ' + kitchenQueue + ' ' + T().bags);
+  label(coords[0][0], coords[0][1] + 58, T().shop + ' · ' + ready_bags + ' ' + T().bags);
   for (let i = 1; i <= 3; i++) label(coords[i][0], coords[i][1] + 40, T().destination + ' ' + i);
   // One bag per order at the shop.
-  for (let i = 0; i < Math.min(kitchenQueue, 10); i++) svg.append(sv('rect', { x: coords[0][0] - 30 + (i % 5) * 9, y: coords[0][1] + 34 + Math.floor(i / 5) * 9, width: 7, height: 7, fill: i < 3 ? '#ffd285' : '#ff9d86', stroke: '#152639', 'stroke-width': 1 }));
+  for (let i = 0; i < Math.min(ready_bags, 10); i++) svg.append(sv('rect', { x: coords[0][0] - 30 + (i % 5) * 9, y: coords[0][1] + 34 + Math.floor(i / 5) * 9, width: 7, height: 7, fill: i < 3 ? '#ffd285' : '#ff9d86', stroke: '#152639', 'stroke-width': 1 }));
   s.riders.filter(r => !r.benched || r.job).forEach((r, i) => {
     let [x, y] = coords[0];
     const order = s.orders.find(o => o.id === r.job);
@@ -215,7 +214,11 @@ function renderResults() {
   const t = T(), a = E.metrics(s, true);
   $('result-title').textContent = t.result;
   $('result-title').className = '';
-  $('result-stats').innerHTML = statBlock(a.rateOn, a.rateLate, s.cash, Math.round(s.cash));
+  const wave = s.waveStats[0];
+  const labels = lang === 'ko' ? ['정시', '지각', '라이더 임금', '잔액'] : ['On time', 'Late', 'Rider wages', 'Cash'];
+  const values = [wave.ontime + '/' + wave.orders, pct(a.rateLate), '¤' + wave.wages.toFixed(2), '¤' + s.cash.toFixed(2)];
+  $('result-stats').innerHTML = labels.map((label, i) =>
+    `<div class="stat"><small>${label}</small><b>${values[i]}</b></div>`).join('');
   $('result-cause').innerHTML = s.waveStats.map((w, i) => `<div class="wave-cause"><span>${i + 1}</span>${causeBar(w.causes)}</div>`).join('');
   const calls = actions.filter(a => a.kind === 'staff').map(a => `${a.minute}${t.at}: ${a.value}`).join(' · ') || t.noCalls;
   const pickups = s.orders.filter(o => o.dispatchedAt != null).map(o => `${o.id}: ${o.dispatchedAt}${t.at}`).join(' · ') || t.noPickups;
@@ -248,11 +251,11 @@ function render() {
   $('timer-fill').parentElement.classList.toggle('grace', s.minute > p.minutes && live);
   $('map-key').textContent = t.mapKey;
   $('staff-label').textContent = t.staffLabel; $('promise-label').textContent = t.promiseLabel;
-  const joining = s.riders.filter(r => !r.benched && !r.job && r.openAt > s.minute).length;
-  const waiting = s.orders.filter(o => o.outcome === null && o.rider === null).length;
+  const {pending, delay, rate} = E.recruitment(s);
+  const waiting = s.orders.filter(o => o.outcome === null && o.rider === null && o.ready <= s.minute).length;
   const lastPickup = s.orders.filter(o => o.dispatchedAt != null).slice(-1)[0];
   const latestOrder = s.orders[s.orders.length - 1];
-  $('live-feedback').textContent = [t.waiting(waiting), joining ? t.joined(joining) : '', t.nextPromise(s.buffer), latestOrder ? t.orderPromise(latestOrder.id, latestOrder.promise) : '', lastPickup ? t.pickup(lastPickup.id, lastPickup.dispatchedAt) : ''].filter(Boolean).join(' · ');
+  $('live-feedback').textContent = [t.waiting(waiting), pending ? t.joined(1) : '', t.nextPromise(s.buffer), latestOrder ? t.orderPromise(latestOrder.id, latestOrder.promise) : '', lastPickup ? t.pickup(lastPickup.id, lastPickup.dispatchedAt) : ''].filter(Boolean).join(' · ');
   // Controls.
   $('staff').textContent = s.staff + '/' + E.cap(s);
   $('crew').innerHTML = s.riders.filter(r => !r.benched || r.job !== null).map(r => `<span class="${r.job ? 'busy' : r.openAt > s.minute ? 'joining' : 'idle'}"></span>`).join('');
@@ -260,12 +263,30 @@ function render() {
   const early = a.early;
   $('buffer-cost').textContent = early ? t.early + ' ' + early : '';
   for (const id of ['play', 'clock-step']) $(id).disabled = !live;
-  $('staff-down').disabled = !live || s.staff <= 1; $('staff-up').disabled = !live || s.staff >= E.cap(s);
+  const capped = s.staff >= E.cap(s);
+  $('staff-down').disabled = !live || s.staff <= 1;
+  $('staff-up').disabled = !live || !!pending || capped;
+  const ko = lang === 'ko';
+  const wage = '¤' + rate.toFixed(2);
+  let terms;
+  if (pending) {
+    const left = pending.openAt - s.minute;
+    terms = ko ? `1명 합류 중 · ${left}분 남음` : `1 joining · ${left} min left`;
+  } else if (capped) {
+    terms = ko ? '라이더 한도 도달' : 'Roster full';
+  } else if (s.riders[s.staff]?.job != null) {
+    terms = ko ? `이미 임금 지급 중 · 배달 후에도 ${wage}/분` : `Already paid · ${wage}/min after delivery`;
+  } else if (delay === 0) {
+    terms = ko ? `즉시 합류 · +${wage}/분` : `Joins now · +${wage}/min`;
+  } else {
+    terms = ko ? `${delay}분 후 합류 · 이후 +${wage}/분` : `Joins in ${delay} min · then +${wage}/min`;
+  }
+  $('recruit-terms').textContent = terms;
   $('eta-down').disabled = !live || s.buffer <= -3; $('eta-up').disabled = !live || s.buffer >= 3;
   $('play').textContent = timer !== null ? t.pause : s.minute === 0 ? t.start : t.resume;
   $('play').classList.toggle('running', timer !== null);
   renderNeck();
-  paintMap();
+  paintMap(waiting);
   feedback();
   $('mute').querySelector('i').dataset.icon = sound()?.muted ? 'muted' : 'sound';
   paintIcons();
